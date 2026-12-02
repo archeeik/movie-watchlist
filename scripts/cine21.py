@@ -159,11 +159,15 @@ def main():
                 checked[str(mid)] = today().isoformat()
             continue
         checked.pop(str(mid), None)
+        # 상세에서 아무 정보도 못 읽으면 페이지 구조가 바뀐 것 → 멈춘다.
+        # 감독·제작연도만 빈 작품(씨네21이 아직 안 올린 경우, 예: 63545 마른 잎)은 넣고, 다음 실행에서 채운다(3번)
+        if not (info.get("dir") or info.get("y") or info.get("c") or info.get("min")):
+            raise CollectError(f"씨네21 상세({mid} {it['t']})에서 작품 정보를 읽지 못함 — 구조 확인 필요")
         if not info.get("dir") or not info.get("y"):
-            raise CollectError(f"씨네21 상세({mid} {it['t']})에서 감독·제작연도를 읽지 못함 — 구조 확인 필요")
+            log(f"※ 감독·제작연도 비어 있음(씨네21 미등록, 나중에 다시 확인): {it['t']} ({mid})")
         f = {"id": mid, "min": info.get("min"), "t": it["t"], "s": it["s"], "d": d, "c": info.get("c", ""),
-             "dir": info["dir"], "cast": info.get("cast", ""), "y": info["y"]}
-        if info["y"] <= 2015:
+             "dir": info.get("dir", ""), "cast": info.get("cast", ""), "y": info.get("y")}
+        if info.get("y") and info["y"] <= 2015:
             f["rr"] = f"{info['y']}년작 재개봉"
         if info.get("p"):
             f["p"] = info["p"]
@@ -172,7 +176,7 @@ def main():
         by_id[mid] = f
         added.append(f)
         reviews[str(mid)] = info["rv"]   # 전문가 한줄평은 목록의 모든 작품에 받아 둔다 → data/reviews.json
-        log(f"새 작품: {f['t']} ({mid}) ★{f['s']:.2f} 개봉 {d} 감독 {f['dir']}")
+        log(f"새 작품: {f['t']} ({mid}) ★{f['s']:.2f} 개봉 {d} 감독 {f.get('dir', '-')}")
 
     # 3) 포스터 주소가 없는 작품(최근·개봉 예정작만, --posters면 전부) + 개봉일이 월까지만 있는 작품
     recent = (today() - timedelta(days=30)).isoformat()
@@ -182,9 +186,16 @@ def main():
         month_only = len(f.get("d", "")) == 7
         need_poster = not f.get("p") and (all_posters or (not f.get("re") and f.get("d", "") >= recent))
         need_reviews = fresh(f)   # 한줄평은 별점이 아직 바뀔 수 있는 동안(개봉 두 달 이내)만 다시 받는다
-        if not (need_poster or month_only or need_reviews):
+        need_info = not f.get("re") and (not f.get("dir") or not f.get("y"))   # 넣을 때 비어 있던 감독·제작연도
+        if not (need_poster or month_only or need_reviews or need_info):
             continue
         info = detail(f["id"])
+        for k in ("dir", "y", "cast", "c", "min"):
+            if need_info and info.get(k) and not f.get(k):
+                log(f"정보 보충: {f['t']} {k} = {info[k]}")
+                f[k] = info[k]
+                if k == "y" and info[k] <= 2015 and not f.get("rr"):
+                    f["rr"] = f"{info[k]}년작 재개봉"
         if need_reviews:
             reviews[str(f["id"])] = info["rv"]
         if info.get("p") and not f.get("p"):

@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,8 +34,15 @@ jobs:
           # 앱 파일이 바뀔 때마다 서비스 워커 저장소 이름도 바뀌게 한다
           sed -i "s/movies-v1/movies-${GITHUB_SHA::8}/" _site/sw.js
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+      # 올린 직후 아티팩트를 못 찾는("No artifacts named github-pages") 일이 잦아 실패하면 잠시 뒤 다시 시도한다
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
