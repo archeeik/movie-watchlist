@@ -7,7 +7,7 @@ on:
     - cron: "0 6 * * *"    # 매일 15:00 KST — 같은 일의 보조 실행(예약 실행이 몇 시간씩 늦거나 빠지는 날이 있어서)
     - cron: "0 13 * * 5"   # 금요일 22:00 KST — 씨네21 새 개봉작·별점
     - cron: "0 4 * * 6"    # 토요일 13:00 KST — 씨네21 보조 실행
-    - cron: "0 18 * * 0"   # 월요일 03:00 KST — OTT(네이버 영화검색의 '보러가기')
+    # OTT(네이버 영화검색)는 2026-11-29부터 해외 IP를 막아 PC에서 돈다: scripts/ott_local.py (작업 스케줄러, 월요일)
   workflow_dispatch:
     inputs:
       what:
@@ -48,9 +48,9 @@ jobs:
           case "${WHAT:-$SCHEDULE}" in
             "0 22 * * *"|"0 6 * * *"|daily) echo "run=showtimes kobis" ;;
             "0 13 * * 5"|"0 4 * * 6"|cine21) echo "run=cine21" ;;
-            "0 18 * * 0"|ott)               echo "run=ott" ;;
+            ott)                            echo "run=ott" ;;
             ott-all)                        echo "run=ott-all" ;;
-            all)                            echo "run=cine21 showtimes kobis ott-all" ;;
+            all)                            echo "run=cine21 showtimes kobis" ;;
             *) echo "알 수 없는 실행 조건: ${WHAT:-$SCHEDULE}"; exit 1 ;;
           esac >> "$GITHUB_OUTPUT"
 

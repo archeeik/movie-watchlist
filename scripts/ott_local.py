@@ -1,12 +1,13 @@
-"""(예비용 — 지금은 쓰지 않음. 2026-10-06부터 OTT는 GitHub에서 naver_ott.py가 수집한다.)
-PC(국내 IP)에서 왓챠만 조회해 올린다. Windows 작업 스케줄러가 매주 실행한다.
+"""PC(국내 IP)에서 OTT를 조회해 올린다. Windows 작업 스케줄러가 매주 월요일 실행한다(작업 이름 'movie-watchlist ott').
 
-왓챠는 해외 IP를 막아서 GitHub Actions에서는 조회할 수 없다.
-순서: 최신 데이터 받기 → ott.py --watcha-only → status.json이 바뀌었으면 커밋·푸시(푸시하면 배포가 돈다).
-기록은 logs/watcha_local.log. 실패하면 저장소에 '수집 실패' 이슈를 남긴다(GitHub CLI가 있을 때).
+네이버 영화검색(2026-11-29부터)과 왓챠는 해외 IP를 막아서 GitHub Actions에서는 조회할 수 없다.
+순서: 최신 데이터 받기 → naver_ott.py → status.json이 바뀌었으면 커밋·푸시(푸시하면 배포가 돈다).
+기록은 logs/ott_local.log. 실패하면 저장소에 '수집 실패' 이슈를 남긴다(GitHub CLI가 있을 때).
 
-    pythonw scripts/watcha_local.py            # 창 없이 실행
-    python scripts/watcha_local.py --limit 5   # 시험용: 앞의 5편만
+    pythonw scripts/ott_local.py                   # 창 없이 실행(naver_ott.py 기본: 최근작 매주, 이전 작품 격주)
+    python scripts/ott_local.py --all              # 전부 조회
+    python scripts/ott_local.py --sample 5 --dry   # 시험용: 5편만, 저장하지 않음
+    python scripts/ott_local.py --watcha           # 예비: 예전 방식(ott.py --watcha-only)
 """
 import shutil
 import subprocess
@@ -15,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOG = ROOT / "logs" / "watcha_local.log"
+LOG = ROOT / "logs" / "ott_local.log"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PYTHON = Path(sys.executable).with_name("python.exe") if Path(sys.executable).name.lower() == "pythonw.exe" else Path(sys.executable)
 GH = shutil.which("gh") or r"C:\Program Files\GitHub CLI\gh.exe"
@@ -39,7 +40,7 @@ def sh(*cmd, check=True):
 
 def report(err):
     """GitHub Actions의 실패 알림과 같은 '수집 실패' 이슈에 남긴다."""
-    body = f"PC에서 돌린 왓챠 수집 실패\n\n{err}"
+    body = f"PC에서 돌린 OTT 수집 실패\n\n{err}"
     try:
         n = sh(GH, "issue", "list", "--state", "open", "--search", "수집 실패 in:title", "--json", "number", "--jq", ".[0].number", check=False).stdout.strip()
         if n:
@@ -54,12 +55,16 @@ def main():
     note("=== 시작 ===")
     try:
         sh("git", "pull", "--rebase", "--autostash")
-        sh(PYTHON, "scripts/ott.py", "--watcha-only", *sys.argv[1:])
+        args = [a for a in sys.argv[1:] if a != "--watcha"]
+        if "--watcha" in sys.argv:
+            sh(PYTHON, "scripts/ott.py", "--watcha-only", *args)
+        else:
+            sh(PYTHON, "scripts/naver_ott.py", *args)
         sh("git", "add", "data/status.json")
         if sh("git", "diff", "--cached", "--quiet", check=False).returncode == 0:
             note("바뀐 데이터 없음")
         else:
-            sh("git", "commit", "-m", "데이터 갱신: 왓챠(PC)")
+            sh("git", "commit", "-m", "데이터 갱신: OTT(PC)")
             sh("git", "pull", "--rebase", "--autostash")
             sh("git", "push")
         note("=== 끝(성공) ===")
